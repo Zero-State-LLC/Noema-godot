@@ -23,6 +23,7 @@ var timer := Timer.new()
 var endpoint := ""
 var browser_feed: JavaScriptObject
 var browser_callback: JavaScriptObject
+var browser_test_mode := false
 var delay := 5.0
 var focus := ""
 var yaw := 0.42
@@ -99,6 +100,7 @@ func _ready() -> void:
 			get_tree().quit()
 		return
 	if OS.has_feature("web"):
+		browser_test_mode = bool(JavaScriptBridge.eval("new URLSearchParams(location.search).get('noema_test') === '1'", true))
 		browser_feed = JavaScriptBridge.get_interface("NoemaWatch")
 		if browser_feed == null:
 			_unavailable("Browser adapter missing")
@@ -225,14 +227,17 @@ func _received(result: int, code: int, _headers: PackedStringArray, body: Packed
 func _consume(body: String) -> void:
 	if _apply(JSON.parse_string(body)):
 		delay = 5.0
-		timer.start(delay)
+		timer.start(_poll_delay())
 	else:
 		_retry(view.error)
 
 func _retry(reason := "Feed disconnected") -> void:
 	_unavailable(reason)
-	timer.start(delay)
+	timer.start(_poll_delay())
 	delay = minf(60.0,delay*2)
+
+func _poll_delay() -> float:
+	return 0.5 if browser_test_mode else delay
 
 func _unavailable(reason: String) -> void:
 	status.text = "OFFLINE   /   " + reason
@@ -243,6 +248,7 @@ func _unavailable(reason: String) -> void:
 	inspector.choices.clear()
 	district.visible = false
 	sounds.observe("",-1,{},{})
+	_report_browser_state()
 
 func _apply(payload: Variant) -> bool:
 	if not view.accept(payload):
@@ -270,6 +276,26 @@ func _present() -> void:
 	status.text = "%s   /   CYCLE %d   /   SEQ %d" % ["HISTORY" if recorded else view.freshness.to_upper(),view.cycle,view.sequence]
 	_inspect()
 	_orbit(1.0)
+	_report_browser_state()
+
+func _report_browser_state() -> void:
+	if not browser_test_mode:
+		return
+	var room_ids: Array = district.places.keys()
+	room_ids.sort()
+	var resident_ids: Array[String] = []
+	for resident in view.agents:
+		resident_ids.append(str(resident.get("resident_id", "")))
+	resident_ids.sort()
+	var state := {
+		"visible": district.visible,
+		"sequence": view.sequence,
+		"room_ids": room_ids,
+		"resident_ids": resident_ids,
+		"geometry_instances": district.shape_count,
+		"details_empty": details.text.is_empty(),
+	}
+	print("NOEMA_WATCH_BROWSER_TEST " + JSON.stringify(state))
 
 func _ui() -> void:
 	add_child(overlay)
