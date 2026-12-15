@@ -95,24 +95,30 @@ try {
     'exported WATCH did not apply the valid public snapshot')
   assert.deepEqual(first.room_ids, ['frontier-gate', 'market-hall', 'north-landing', 'upper-walk'])
   assert.deepEqual(first.resident_ids, ['resident.wayfinder'])
+  assert.equal(first.resident_anchor_count, valid.agents.length, 'resident is instantiated in the Godot district')
   assert.ok(first.geometry_instances > 0, 'valid semantic topology creates actual Godot geometry')
   assert.equal(first.details_empty, false, 'valid projection populates WATCH details')
   const validShot = await page.screenshot({ path: resolve(output, 'watch-valid-snapshot.png') })
+  const sceneClip = { x: 380, y: 0, width: 1060, height: 900 }
+  const validScene = await page.screenshot({ clip: sceneClip, animations: 'disabled' })
 
   phase = 'invalid'
   const cleared = await waitForState(states, state => !state.visible && state.sequence === valid.sequence, 90_000,
     'unsupported operator update did not clear the prior semantic projection')
   assert.equal(cleared.details_empty, true, 'unsupported update clears prior details')
   const invalidShot = await page.screenshot({ path: resolve(output, 'watch-invalid-cleared.png') })
+  const invalidScene = await page.screenshot({ clip: sceneClip, animations: 'disabled' })
 
   phase = 'recovered'
   const recovery = await waitForState(states, state => state.visible && state.sequence === recovered.sequence, 90_000,
     'valid public snapshot did not recover after an unsupported update')
   assert.deepEqual(recovery.room_ids, first.room_ids, 'recovery restores the expected connected rooms')
   assert.deepEqual(recovery.resident_ids, first.resident_ids, 'recovery restores the expected resident identity')
+  assert.equal(recovery.resident_anchor_count, valid.agents.length, 'recovery reinstantiates resident geometry')
   assert.ok(recovery.geometry_instances > 0, 'recovery reconstructs Godot geometry')
   assert.equal(recovery.details_empty, false, 'recovery restores WATCH details')
   const recoveredShot = await page.screenshot({ path: resolve(output, 'watch-recovered-snapshot.png') })
+  const recoveredScene = await page.screenshot({ clip: sceneClip, animations: 'disabled' })
 
   const browserState = await canvas.evaluate(canvas => ({
     width: canvas.width,
@@ -123,6 +129,8 @@ try {
   assert.ok(browserState.webgl2, 'Godot rendered through WebGL2')
   assert.ok(validShot.length > 1000 && invalidShot.length > 1000 && recoveredShot.length > 1000,
     'all three browser states produce rendered screenshots')
+  assert.notDeepEqual(validScene, invalidScene, 'unsupported update changes the rendered world area')
+  assert.notDeepEqual(invalidScene, recoveredScene, 'valid recovery changes the rendered world area again')
   assert.ok(feedRequests >= 3, 'browser fetched valid, unsupported, and recovery frames')
   assert.equal(credentialHeaders, 0, 'public WATCH fetch must omit cookies and authorization')
   assert.deepEqual(pageErrors, [], 'browser page must not raise uncaught JavaScript errors')

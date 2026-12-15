@@ -227,17 +227,14 @@ func _received(result: int, code: int, _headers: PackedStringArray, body: Packed
 func _consume(body: String) -> void:
 	if _apply(JSON.parse_string(body)):
 		delay = 5.0
-		timer.start(_poll_delay())
+		timer.start(delay)
 	else:
 		_retry(view.error)
 
 func _retry(reason := "Feed disconnected") -> void:
 	_unavailable(reason)
-	timer.start(_poll_delay())
+	timer.start(delay)
 	delay = minf(60.0,delay*2)
-
-func _poll_delay() -> float:
-	return 0.5 if browser_test_mode else delay
 
 func _unavailable(reason: String) -> void:
 	status.text = "OFFLINE   /   " + reason
@@ -287,11 +284,16 @@ func _report_browser_state() -> void:
 	for resident in view.agents:
 		resident_ids.append(str(resident.get("resident_id", "")))
 	resident_ids.sort()
+	var resident_anchor_count := 0
+	for anchor in district.anchors:
+		if anchor is Array and anchor.size() >= 2 and anchor[1] == "resident":
+			resident_anchor_count += 1
 	var state := {
 		"visible": district.visible,
 		"sequence": view.sequence,
 		"room_ids": room_ids,
 		"resident_ids": resident_ids,
+		"resident_anchor_count": resident_anchor_count,
 		"geometry_instances": district.shape_count,
 		"details_empty": details.text.is_empty(),
 	}
