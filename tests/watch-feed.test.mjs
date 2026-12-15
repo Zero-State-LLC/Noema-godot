@@ -29,6 +29,36 @@ assert.deepEqual(await request('file:///tmp/index.html', new Response('ok')), {s
 assert.equal((await request(page, new Response('✦✦✦'))).result, '')
 assert.equal((await request(page, new Response('bad', {status:403}))).result, '')
 assert.equal((await request(page, new Response(new Uint8Array([255])))).result, '')
+assert.equal((await request(page, new Response('ok'), 4 * 1024 * 1024 + 1)).result, '')
+
+let overflowReads = 0
+let overflowCanceled = false
+const overflow = {
+  status: 200,
+  body: {getReader: () => ({
+    read: async () => {
+      overflowReads += 1
+      if (overflowReads === 1) return {done:false, value:new Uint8Array([111,107])}
+      if (overflowReads === 2) return {done:false, value:new Uint8Array([33,33,33])}
+      throw new Error('reader continued after overflow')
+    },
+    cancel: async () => { overflowCanceled = true }
+  })}
+}
+assert.deepEqual(await request(page, overflow, 4), {sent:true, result:''})
+assert.equal(overflowReads, 2)
+assert.equal(overflowCanceled, true)
+
+let malformedCanceled = false
+const malformed = {
+  status: 200,
+  body: {getReader: () => ({
+    read: async () => ({done:false, value:new Uint8Array([255])}),
+    cancel: async () => { malformedCanceled = true }
+  })}
+}
+assert.equal((await request(page, malformed)).result, '')
+assert.equal(malformedCanceled, true)
 
 let timeoutAction
 let timeoutDelay
