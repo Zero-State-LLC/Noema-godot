@@ -131,6 +131,7 @@ try {
     'all three browser states produce rendered screenshots')
   assert.notDeepEqual(validScene, invalidScene, 'unsupported update changes the rendered world area')
   assert.notDeepEqual(invalidScene, recoveredScene, 'valid recovery changes the rendered world area again')
+  assert.deepEqual(recoveredScene, validScene, 'recovery returns the synthetic district to its original render')
   assert.ok(feedRequests >= 3, 'browser fetched valid, unsupported, and recovery frames')
   assert.equal(credentialHeaders, 0, 'public WATCH fetch must omit cookies and authorization')
   assert.deepEqual(pageErrors, [], 'browser page must not raise uncaught JavaScript errors')
