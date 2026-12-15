@@ -1,0 +1,134 @@
+{
+  "frames": 162,
+  "baseline": "5ef0de3",
+  "data_hash": "9e174a80db52eb5ca98cb68632deebd773d34183d27e2704b7112071b022556f",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "runs": {
+    "baseline": [
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 3626,
+        "p95_us": 6288,
+        "rebuilds": 162,
+        "total_us": 649016,
+        "trial": 1
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 3629,
+        "p95_us": 6089,
+        "rebuilds": 162,
+        "total_us": 639180,
+        "trial": 2
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 3026,
+        "p95_us": 4163,
+        "rebuilds": 162,
+        "total_us": 516957,
+        "trial": 3
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 3583,
+        "p95_us": 5798,
+        "rebuilds": 162,
+        "total_us": 619443,
+        "trial": 1
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 3865,
+        "p95_us": 4743,
+        "rebuilds": 162,
+        "total_us": 628331,
+        "trial": 2
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 3694,
+        "p95_us": 4944,
+        "rebuilds": 162,
+        "total_us": 608888,
+        "trial": 3
+      }
+    ],
+    "candidate": [
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 1073,
+        "p95_us": 3410,
+        "rebuilds": 25,
+        "total_us": 235945,
+        "trial": 1
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 1093,
+        "p95_us": 3776,
+        "rebuilds": 25,
+        "total_us": 238736,
+        "trial": 2
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 1117,
+        "p95_us": 3498,
+        "rebuilds": 25,
+        "total_us": 240668,
+        "trial": 3
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 1366,
+        "p95_us": 6518,
+        "rebuilds": 25,
+        "total_us": 387820,
+        "trial": 1
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 1271,
+        "p95_us": 5984,
+        "rebuilds": 25,
+        "total_us": 349938,
+        "trial": 2
+      },
+      {
+        "fingerprint": 3481046504,
+        "frames": 162,
+        "p50_us": 1582,
+        "p95_us": 6807,
+        "rebuilds": 25,
+        "total_us": 393577,
+        "trial": 3
+      }
+    ]
+  },
+  "median": {
+    "baseline": {
+      "rebuilds": 162.0,
+      "total_us": 623887.0,
+      "p50_us": 3627.5,
+      "p95_us": 5371.0
+    },
+    "candidate": {
+      "rebuilds": 25.0,
+      "total_us": 295303.0,
+      "p50_us": 1194.0,
+      "p95_us": 4880.0
+    }
+  }
+}
