@@ -88,7 +88,7 @@ Run `python3 profile-history.py /absolute/path/to/integration/record` against an
 
 The timed interval includes parsing each in-memory JSON string, accepting a complete snapshot, updating controls and applying the scene. It excludes disk reads, process startup, waits, presentation, rendering and GPU work. This is a Linux x86-64 headless observation on a shared host. It cannot establish frame rate. The fingerprint covers public anchors, placements, slot assignment, instance counts, inspector choices and text. It cannot substitute for visual review.
 
-Only the most recent set of geometry inputs is retained. Name, active state, site and exit topology, entity order, ownership flags, visible condition, construction flags and resident positions or identities invalidate the geometry. Other changes still refresh the inspector, selection and camera. Extend the draw inputs and regression checks whenever another public field changes the geometry.
+The scene tracks room geometry and resident placement independently. Changes to room names, active state, topology, entity order, ownership, public condition, construction or fabrication rebuild the room geometry. Changes confined to residents update the resident instances in the existing MultiMesh groups. Instance capacity can grow and is retained until room geometry changes. Departed residents are removed from the visible instance range and picking targets. Prose and other changes still refresh the inspector, selection and camera.
 
 ## Static study export
 

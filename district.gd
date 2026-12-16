@@ -19,6 +19,10 @@ const DIRS := {
 }
 var places := {}
 var batches := {}
+var static_batches := {}
+var batch_nodes := {}
+var resident_anchor_keys: Array[Array] = []
+var static_shape_count := 0
 var caption_nodes := {}
 var anchors := {}
 var marker: Label3D
@@ -197,35 +201,56 @@ func _part(pos: Vector3, size: Vector3, color: Color, lit := false, tube := fals
 	batches[key].append([Transform3D(basis, pos), color])
 	shape_count += 1
 
+func _new_batch(key: int) -> MultiMeshInstance3D:
+	var mesh: PrimitiveMesh
+	if key & 2:
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = 0.5
+		cylinder.bottom_radius = 0.5
+		cylinder.height = 1
+		cylinder.radial_segments = 8
+		mesh = cylinder
+	else:
+		mesh = BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	if key & 1:
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = mesh
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = batch
+	add_child(instance)
+	return instance
+
+func _write_parts(batch: MultiMesh, parts: Array, start: int) -> void:
+	for i in parts.size():
+		batch.set_instance_transform(start+i, parts[i][0])
+		batch.set_instance_color(start+i, parts[i][1])
+
 func _finish() -> void:
-	for key in batches:
-		var mesh: PrimitiveMesh
-		if key & 2:
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = 0.5
-			cylinder.bottom_radius = 0.5
-			cylinder.height = 1
-			cylinder.radial_segments = 8
-			mesh = cylinder
-		else:
-			mesh = BoxMesh.new()
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.vertex_color_is_srgb = true
-		if key & 1:
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mesh.material = mat
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = batches[key].size()
-		for i in batch.instance_count:
-			batch.set_instance_transform(i,batches[key][i][0])
-			batch.set_instance_color(i,batches[key][i][1])
-		var instance := MultiMeshInstance3D.new()
-		instance.multimesh = batch
-		add_child(instance)
+	# Static parts are the prefix of a single MultiMesh per primitive/material.
+	# Only a growing batch needs to replace that prefix after Godot reallocates it.
+	for key in 4:
+		var fixed: Array = static_batches.get(key, [])
+		var moving: Array = batches.get(key, [])
+		var count := fixed.size() + moving.size()
+		var instance: MultiMeshInstance3D = batch_nodes.get(key)
+		if instance == null:
+			if count == 0:
+				continue
+			instance = _new_batch(key)
+			batch_nodes[key] = instance
+		var batch := instance.multimesh
+		if batch.instance_count < count:
+			batch.instance_count = count
+			_write_parts(batch, fixed, 0)
+		_write_parts(batch, moving, fixed.size())
+		batch.visible_instance_count = count
 	batches.clear()
 
 func _deck(point: Vector3, room: Dictionary) -> void:
@@ -383,7 +408,8 @@ func _resident(base: Vector3, agent: Dictionary) -> void:
 
 # Immutable values in draw order. Indices identify anchors, so permutations matter.
 # Public prose and measured deliveries update the inspector independently.
-var _draw_inputs: Array = []
+var _room_draw_inputs: Array = []
+var _resident_draw_inputs: Array = []
 
 func _geometry(view: RefCounted) -> Array:
 	var rooms := []
@@ -401,15 +427,13 @@ func _geometry(view: RefCounted) -> Array:
 		residents.append([agent.room_id,agent.get("resident_id",agent.label)])
 	return [rooms,residents]
 
-func rebuild(view: RefCounted) -> void:
-	var inputs := _geometry(view)
-	if inputs == _draw_inputs and is_instance_valid(marker):
-		marker.visible = false
-		return
-	_draw_inputs = inputs
+func _rebuild_rooms(view: RefCounted) -> void:
 	for node in get_children():
 		node.free()
+	batch_nodes.clear()
+	static_batches.clear()
 	anchors.clear()
+	resident_anchor_keys.clear()
 	caption_nodes.clear()
 	facility_slots.clear()
 	shape_count = 0
@@ -452,6 +476,15 @@ func rebuild(view: RefCounted) -> void:
 			var pos := p+Vector3((i%3-1)*1.58,0.06,-1.7+floori(i/3.0)*1.52)
 			anchors[[id,"object",facilities[i]]] = pos+Vector3.UP
 			_facility(pos,entity)
+	static_batches = batches
+	batches = {}
+	static_shape_count = shape_count
+
+func _rebuild_residents(view: RefCounted) -> void:
+	for key in resident_anchor_keys:
+		anchors.erase(key)
+	resident_anchor_keys.clear()
+	shape_count = static_shape_count
 	var counts := {}
 	for index in view.agents.size():
 		var agent: Dictionary = view.agents[index]
@@ -459,10 +492,26 @@ func rebuild(view: RefCounted) -> void:
 		var i: int = counts.get(id,0)
 		if i < 12:
 			var pos: Vector3 = places[id]+Vector3((i%6-2.5)*0.75,0.06,1.12+floori(i/6.0)*0.85)
-			anchors[[id,"resident",index]] = pos+Vector3.UP*0.72
+			var key := [id,"resident",index]
+			anchors[key] = pos+Vector3.UP*0.72
+			resident_anchor_keys.append(key)
 			_resident(pos,agent)
 		counts[id] = i+1
 	_finish()
+
+func rebuild(view: RefCounted) -> void:
+	var inputs := _geometry(view)
+	var rooms_changed: bool = inputs[0] != _room_draw_inputs or not is_instance_valid(marker)
+	if not rooms_changed and inputs[1] == _resident_draw_inputs:
+		marker.visible = false
+		return
+	_room_draw_inputs = inputs[0]
+	_resident_draw_inputs = inputs[1]
+	if rooms_changed:
+		_rebuild_rooms(view)
+	_rebuild_residents(view)
+	if is_instance_valid(marker):
+		marker.free()
 	marker = Label3D.new()
 	marker.visible = false
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
