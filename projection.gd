@@ -131,6 +131,11 @@ func accept(data: Variant) -> bool:
 	for room in data.rooms:
 		if not room is Dictionary or not _text(room.get("room_id")) or next.has(room.room_id) or not _text(room.get("name")):
 			return false
+		if room.get("hidden", false) != false or not _array(room.get("tags", []), 128):
+			return false
+		for tag in room.get("tags", []):
+			if not _text(tag) or tag.to_lower() in ["hidden", "secret", "unpublished"]:
+				return false
 		if not _array(room.get("exits"), 128) or not _array(room.get("entities"), 256):
 			return false
 		if not room.get("active",false) is bool or not room.get("description","") is String or room.get("description","").length() > 8192:
@@ -170,6 +175,8 @@ func accept(data: Variant) -> bool:
 	for room in next.values():
 		for link in room.exits:
 			if not link is Dictionary or not _text(link.get("to_room_id")) or not next.has(link.to_room_id):
+				return false
+			if link.get("hidden", false) != false:
 				return false
 			if not _optional_text(link, ["direction", "to_room_name"]):
 				return false

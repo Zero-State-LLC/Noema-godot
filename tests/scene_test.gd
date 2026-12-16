@@ -49,16 +49,38 @@ func _run() -> void:
 		check(watch._apply(snap) and watch.district.marker.get_instance_id() != original, "rebuild on "+field)
 		original = watch.district.marker.get_instance_id()
 	var position_before: Vector3 = watch.district.places.port
-	for i in 40:
+	var directions := ["north", "east", "south", "west", "northeast", "southwest", "up", "down"]
+	for i in directions.size():
 		var id := "site%d" % i
-		site.exits.append({"to_room_id":id,"direction":"north"})
+		site.exits.append({"to_room_id":id,"direction":directions[i]})
 		snap.rooms.append({"room_id":id,"name":id,"entities":[],"exits":[]})
-	snap.sequence = 50
-	check(watch._apply(snap) and watch.district.places.port == position_before, "stable existing layout")
+	snap.sequence = 52
+	check(watch._apply(snap) and watch.district.places.port == position_before, "shared layout recenters around topology centroid")
 	var occupied := {}
 	for point in watch.district.places.values():
 		occupied[point] = true
-	check(occupied.size() == 41, "unique site placement")
+	check(occupied.size() == directions.size() + 1, "shared layout collision nudging")
+	for i in range(directions.size(), 40):
+		var id := "site%d" % i
+		site.exits.append({"to_room_id":id, "direction":"north"})
+		snap.rooms.append({"room_id":id, "name":id, "entities":[], "exits":[]})
+	snap.sequence += 1
+	check(watch._apply(snap) and watch.district.places.size() == 41, "dense frame retains all rooms")
+	var decks: Array = watch.district.places.values()
+	for i in decks.size():
+		for j in range(i + 1, decks.size()):
+			var delta: Vector3 = decks[i] - decks[j]
+			check(maxf(absf(delta.x), absf(delta.z)) >= 8.9, "dense deck clearance and positive bridge length")
+	var shared_positions: Dictionary = watch.district.places.duplicate(true)
+	var marker_before_reorder: int = watch.district.marker.get_instance_id()
+	site.exits.reverse()
+	snap.rooms.reverse()
+	snap.sequence += 1
+	check(watch._apply(snap) and watch.district.marker.get_instance_id() != marker_before_reorder and
+		watch.district.places == shared_positions, "shared topology layout is deterministic across a reordered rebuild")
+	site.name = "Full Readable Name Preserved Beyond Thirty One"
+	snap.sequence += 1
+	check(watch._apply(snap) and watch.district.caption_nodes.port.text.begins_with(site.name), "full room label preserved")
 	watch._control("Home")
 	check(watch.focus == "", "overview")
 	watch._select("site0")
@@ -68,7 +90,60 @@ func _run() -> void:
 	check(watch.camera.size > 0 and watch.camera.transform.is_finite(), "camera")
 	snap.rooms = [site]
 	site.exits = []
-	snap.sequence = 51
+	snap.sequence += 1
 	check(watch._apply(snap) and watch.focus == "" and watch.district.places.size() == 1, "remove selected site")
+	var link := {"to_room_id":"annex", "direction":"north"}
+	var annex := {"room_id":"annex", "name":"Annex", "entities":[], "exits":[]}
+	site.exits.append(link)
+	snap.rooms.append(annex)
+	snap.agents.append({"room_id":"annex", "label":"Annex resident"})
+	snap.sequence += 1
+	for field in ["hidden room", "secret tag", "hidden exit"]:
+		match field:
+			"hidden room": annex.hidden = true
+			"secret tag": annex.tags = ["SECRET"]
+			"hidden exit": link.hidden = true
+		check(not watch._apply(snap) and not watch.district.visible and watch.details.text.is_empty(),
+			"public feed fails closed on " + field)
+		annex.erase("hidden")
+		annex.erase("tags")
+		link.erase("hidden")
+	check(watch._apply(snap) and watch.district.visible and watch.district.places.has("annex"),
+		"corrected public frame restores topology")
+	watch.district._place({
+		"a":{"room_id":"a", "exits":[{"to_room_id":"b", "direction":"east"}]},
+		"b":{"room_id":"b", "exits":[]}})
+	check(watch.district.places.a == Vector3(-8, 0, 0) and watch.district.places.b == Vector3(8, 0, 0),
+		"canonical sorted eastward layout projection")
+	watch.district._place({
+		"🙂":{"room_id":"🙂", "exits":[]}, "😀":{"room_id":"😀", "exits":[]},
+		"é":{"room_id":"é", "exits":[]}, "a":{"room_id":"a", "exits":[]},
+		"A":{"room_id":"A", "exits":[]}})
+	check(watch.district.places.A.is_equal_approx(Vector3(-19.2, 0, -12.8)) and
+		watch.district.places.a.is_equal_approx(Vector3(-19.2, 0, 3.2)) and
+		watch.district.places["é"].is_equal_approx(Vector3(-3.2, 0, 3.2)) and
+		watch.district.places["😀"].is_equal_approx(Vector3(12.8, 0, 3.2)) and
+		watch.district.places["🙂"].is_equal_approx(Vector3(28.8, 0, 3.2)),
+		"Unicode room ID ordering is locale-independent codepoint order")
+	watch.district._place({
+		"😀":{"room_id":"😀", "exits":[{"to_room_id":"🙂"}]},
+		"🙂":{"room_id":"🙂", "exits":[]}})
+	check(watch.district.places["😀"] == Vector3(8, 0, 0) and
+		watch.district.places["🙂"] == Vector3(-8, 0, 0),
+		"fallback direction uses the canonical UTF-16 ID length")
+	var grid := watch.district._layout_grid({
+		"0":{"room_id":"0", "exits":[
+			{"direction":"east", "to_room_id":"A"},
+			{"direction":"east", "to_room_id":"a"}]},
+		"A":{"room_id":"A", "exits":[]}, "a":{"room_id":"a", "exits":[]}}, ["0", "A", "a"], {})
+	check(grid.A == Vector2(2, 0) and grid.a == Vector2(2.5, 0.5),
+		"exit destinations use codepoint tie-break ordering")
+	grid = watch.district._layout_grid({
+		"0":{"room_id":"0", "exits":[
+			{"direction":"east", "to_room_id":"A"},
+			{"direction":"East", "to_room_id":"a"}]},
+		"A":{"room_id":"A", "exits":[]}, "a":{"room_id":"a", "exits":[]}}, ["0", "A", "a"], {})
+	check(grid.A == Vector2(2.5, 0.5) and grid.a == Vector2(2, 0),
+		"exit directions use codepoint ordering")
 	print("Scene failures = ", failures)
 	quit(1 if failures else 0)

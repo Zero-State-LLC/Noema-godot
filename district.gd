@@ -7,10 +7,15 @@ const JADE := Color("65ebcd")
 const GOLD := Color("ffab5d")
 const ICE := Color("c2e3ee")
 const RUST := Color("a4523a")
-const STEP := 10.0
-const SHIFTS := {
-	"north":Vector3.FORWARD, "east":Vector3.RIGHT, "west":Vector3.LEFT, "south":Vector3.BACK,
-	"up":Vector3(0,0.45,-1), "down":Vector3(0,-0.45,1)
+const STEP := 8.0
+const DECK_CLEARANCE := 9.0
+const LEVEL_HEIGHT := 4.5
+const DIRS := {
+	"north":Vector2(0,-1), "n":Vector2(0,-1), "south":Vector2(0,1), "s":Vector2(0,1),
+	"east":Vector2(1,0), "e":Vector2(1,0), "west":Vector2(-1,0), "w":Vector2(-1,0),
+	"up":Vector2(0.35,-0.65), "down":Vector2(-0.35,0.65),
+	"northeast":Vector2(1,-1), "northwest":Vector2(-1,-1),
+	"southeast":Vector2(1,1), "southwest":Vector2(-1,1)
 }
 var places := {}
 var batches := {}
@@ -23,40 +28,107 @@ var span := 12.0
 var shape_count := 0
 
 func _place(rooms: Dictionary) -> void:
+	# Port the WATCH grid layout. Godot uses its own scale for deck clearance.
 	var keys := rooms.keys()
 	keys.sort()
-	var occupied := {}
-	for id in places.keys():
-		if not rooms.has(id):
-			places.erase(id)
-		else:
-			occupied[_column(places[id])] = true
-	var queue := places.keys()
-	queue.sort()
-	var unseen := {}
-	for id in keys:
-		if not places.has(id):
-			unseen[id] = true
-	while not queue.is_empty() or not unseen.is_empty():
-		if queue.is_empty():
-			var seed: String = unseen.keys()[0]
-			_allocate(seed, Vector3.ZERO, occupied)
-			unseen.erase(seed)
-			queue.append(seed)
-		var id: String = queue.pop_front()
-		for link in rooms[id].exits:
-			var dest: String = link.to_room_id
-			if unseen.erase(dest):
-				var shift: Vector3 = SHIFTS.get(str(link.get("direction", "")).to_lower(),Vector3.ZERO)
-				_allocate(dest, places[id] + shift * STEP, occupied)
-				queue.append(dest)
-	if places.is_empty():
+	places.clear()
+	if keys.is_empty():
+		center = Vector3.ZERO
+		span = 12.0
 		return
+	var levels := {}
+	var grid := _layout_grid(rooms, keys, levels)
+	var columns: Array[Vector2] = []
+	var total := Vector2.ZERO
+	for id in keys:
+		var column := _reserve_deck(grid[id] * STEP, columns)
+		columns.append(column)
+		total += column
+	var average := total / columns.size()
+	for i in keys.size():
+		var column := columns[i] - average
+		places[keys[i]] = Vector3(column.x, levels.get(keys[i], 0.0), column.y)
 	var bounds := AABB(places.values()[0], Vector3.ZERO)
 	for point in places.values():
 		bounds = bounds.expand(point)
 	center = bounds.get_center()
 	span = bounds.size.length() + 13.0
+
+func _layout_grid(rooms: Dictionary, keys: Array, levels: Dictionary) -> Dictionary:
+	var taken := {}
+	var first: String = keys[0]
+	var grid := {first: Vector2.ZERO}
+	taken[_occupy_key(Vector2.ZERO)] = true
+	var queue: Array[String] = [first]
+	var seen := {first: true}
+	while not queue.is_empty():
+		var id: String = queue.pop_front()
+		var exits: Array = rooms[id].exits.duplicate()
+		exits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var da := str(a.get("direction", ""))
+			var db := str(b.get("direction", ""))
+			return da < db if da != db else str(a.get("to_room_id", "")) < str(b.get("to_room_id", "")))
+		var here: Vector2 = grid[id]
+		@warning_ignore("integer_division")
+		var utf16_length := id.to_utf16_buffer().size() / 2
+		for i in exits.size():
+			var to := str(exits[i].to_room_id)
+			if seen.has(to):
+				continue
+			var direction := str(exits[i].get("direction", "")).to_lower().strip_edges()
+			var shift: Vector2 = DIRS.get(direction, _fallback_direction(i + utf16_length))
+			var rise := LEVEL_HEIGHT if direction == "up" else (-LEVEL_HEIGHT if direction == "down" else 0.0)
+			levels[to] = levels.get(id, 0.0) + rise
+			var parked := _nudge(here + shift * 2.0, taken)
+			grid[to] = parked
+			taken[_occupy_key(parked)] = true
+			seen[to] = true
+			queue.append(to)
+	var extra := 0
+	for id in keys:
+		if grid.has(id):
+			continue
+		var parked := _nudge(Vector2(extra * 2.0, 2.0), taken)
+		grid[id] = parked
+		taken[_occupy_key(parked)] = true
+		extra += 1
+	return grid
+
+func _reserve_deck(preferred: Vector2, columns: Array[Vector2]) -> Vector2:
+	# Scan outward from the chart position until the full deck footprint fits.
+	# A finite set of decks blocks only finitely many points on this lattice.
+	var point := preferred
+	var direction := Vector2.RIGHT
+	var run := 1
+	while true:
+		for side in 2:
+			for step in run:
+				if not columns.any(func(other: Vector2) -> bool:
+					return absf(point.x - other.x) < DECK_CLEARANCE and absf(point.y - other.y) < DECK_CLEARANCE):
+					return point
+				point += direction * DECK_CLEARANCE
+			direction = Vector2(-direction.y, direction.x)
+		run += 1
+	return preferred
+
+func _fallback_direction(salt: int) -> Vector2:
+	var step := posmod(salt, 4)
+	return [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP][step]
+
+func _occupy_key(point: Vector2) -> String:
+	# JavaScript Math.round uses floor(x + .5), including negative ties.
+	return "%s,%s" % [floorf(point.x * 2.0 + 0.5) / 2.0, floorf(point.y * 2.0 + 0.5) / 2.0]
+
+func _nudge(point: Vector2, taken: Dictionary) -> Vector2:
+	if not taken.has(_occupy_key(point)):
+		return point
+	var ring := [1, -1, 2, -2, 3, -3]
+	for dx in ring:
+		for dy in ring:
+			var candidate := point + Vector2(dx, dy) * 0.5
+			if not taken.has(_occupy_key(candidate)):
+				return candidate
+	return point + Vector2(0.75, 0.75)
 
 # Keep decks in separate horizontal columns even when moving between levels.
 func _column(point: Vector3) -> Vector2:
@@ -74,21 +146,6 @@ func pick(origin: Vector3, ray: Vector3) -> String:
 				nearest = distance
 				result = id
 	return result
-
-func _allocate(id: String, origin: Vector3, occupied: Dictionary) -> void:
-	var point := origin
-	var side := Vector3.RIGHT
-	var run := 1
-	while occupied.has(_column(point)):
-		for twice in 2:
-			for i in run:
-				if not occupied.has(_column(point)):
-					break
-				point += side * STEP
-			side = Vector3(-side.z, 0, side.x)
-		run += 1
-	places[id] = point
-	occupied[_column(point)] = true
 
 func _part(pos: Vector3, size: Vector3, color: Color, lit := false, tube := false, yaw := 0.0, pitch := 0.0, roll := 0.0) -> void:
 	var key := int(lit) + 2 * int(tube)
@@ -152,7 +209,7 @@ func _deck(point: Vector3, room: Dictionary) -> void:
 		_part(point + Vector3(x*2.4,0.33,-1.75), Vector3(0.5,0.55,0.6), STEEL)
 		_part(point + Vector3(x*2.4,0.67,-1.75), Vector3(0.32,0.1,0.32), accent, true)
 	var title := Label3D.new()
-	title.text = str(room.name).left(31)
+	title.text = str(room.name)
 	if building:
 		title.text += "   /   BUILD"
 	elif active:

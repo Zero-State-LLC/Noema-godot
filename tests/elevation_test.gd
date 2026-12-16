@@ -13,7 +13,9 @@ func _initialize() -> void:
 
 func _exercise(watch: Watch, base: String, upper: String) -> void:
 	var deck: Vector3 = watch.district.places[upper]
-	check(deck.y > watch.district.places[base].y, "upper deck raised")
+	var origin: Vector3 = watch.district.places[base]
+	check(deck.y > origin.y and deck.x > origin.x and deck.z < origin.z,
+		"up exit follows the shared WATCH projection direction")
 	watch._select(base)
 	check(watch.details.text.contains("UP   /   Workshop Annex"), "public direction in site")
 	var key := InputEventKey.new()
@@ -51,8 +53,9 @@ func _run() -> void:
 	snap.rooms.append({"room_id":"annex","name":"Workshop Annex","exits":[{"direction":"down","to_room_id":"port"}],
 		"entities":[{"label":"workshop","entity_type":"INFRASTRUCTURE"}]})
 	check(watch._apply(snap), "commission frame")
-	for id in before:
-		check(watch.district.places[id] == before[id], "stable existing deck")
+	var commissioned_positions := watch.district.places.duplicate(true)
+	snap.sequence += 1
+	check(watch._apply(snap) and watch.district.places == commissioned_positions, "shared topology layout remains deterministic")
 	_exercise(watch,"port","annex")
 	watch._show_recording(previous)
 	check(watch.district.places == before and watch.focus == "" and not watch.details.text.contains("Workshop Annex"), "rewind clears withdrawn site")
