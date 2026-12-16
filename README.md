@@ -4,7 +4,7 @@ A public 3D spectator for Noema's hosted Worker. The client draws the public gra
 
 ## Build and verify
 
-CI pins Godot 4.8 stable and matching standard export templates. The current local qualification is Godot 4.7.2; until the 4.8 workflow passes, use 4.7.2 locally. Set `NOEMA_GODOT_VERSION` to require an exact stable version prefix. Also requires Bash, Node.js 22 and unzip on Linux x86-64.
+CI pins Godot 4.8 stable and matching standard export templates. The current local qualification is Godot 4.7.2; until the 4.8 workflow passes, use 4.7.2 locally. Set `NOEMA_GODOT_VERSION` to require an exact stable version prefix. Also requires Bash, Node.js 22, Python 3 and unzip on Linux x86-64.
 
 ```sh
 ./check.sh
@@ -16,7 +16,7 @@ build/linux/noema.x86_64 -- --feed https://isolated-gateway.example
 build/linux/noema.x86_64 -- --follow-file /absolute/path/to/public.json
 ```
 
-The optional inputs are bounded public snapshots in chronological order from one world. The script runs model, scene and offline replay tests, produces single-thread Web, Linux, Windows and macOS artifacts in `build/`, tests the macOS archive, and compares source and Linux replay summaries when snapshots are supplied. Artifacts are unsigned. For native launch without a selected feed, the client stays offline. To inspect a snapshot with the Linux binary, pass `-- --snapshot /absolute/path/file.json`.
+The optional inputs are bounded public snapshots in chronological order from one world. The script runs model, scene and offline replay tests, produces single-thread Web, Linux, Windows and macOS artifacts in `build/`, tests the macOS archive, and compares source and Linux replay summaries when snapshots are supplied. The macOS check stages the app bundle on the build volume and validates it before writing `build/macos/noema.zip`. Artifacts are unsigned. For native launch without a selected feed, the client stays offline. To inspect a snapshot with the Linux binary, pass `-- --snapshot /absolute/path/file.json`.
 
 ## Continuous integration
 

@@ -29,13 +29,54 @@ for test in projection browser_fixture scene replay inspect elevation institutio
     run "$test" --script "tests/${test}_test.gd"
     grep 'failures = 0' "build/$test.log"
 done
-for platform in Web Linux Windows macOS; do
+for platform in Web Linux Windows; do
     run "$platform" --export-release "$platform"
 done
+package_macos() (
+    local output="$PWD/build/macos"
+    local stage bundle="Noema · WATCH.app"
+    stage="$(mktemp -d "$output/.stage.XXXXXX")"
+    trap 'rm -rf -- "$stage"' EXIT
+    # Godot stages its ZIP export in the system temp directory. Export the app
+    # directly to the build volume so that space for the bundle is predictable.
+    run macOS --export-release macOS "$stage/$bundle"
+    python3 - "$stage" "$bundle" <<'PY'
+import os
+from pathlib import Path
+import plistlib
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+stage = Path(sys.argv[1])
+bundle = stage / sys.argv[2]
+contents = bundle / "Contents"
+with (contents / "Info.plist").open("rb") as source:
+    name = plistlib.load(source)["CFBundleExecutable"]
+executable = contents / "MacOS" / name
+if not executable.is_file() or not executable.stat().st_size or not os.access(executable, os.X_OK):
+    raise SystemExit(f"Missing executable in macOS bundle: {executable}")
+with (contents / "Resources" / f"{name}.pck").open("rb") as pack:
+    if pack.read(4) != b"GDPC":
+        raise SystemExit("Invalid Godot pack in macOS bundle")
+
+with ZipFile(stage / "noema.zip", "w", compression=ZIP_DEFLATED) as archive:
+    for path in sorted(bundle.rglob("*")):
+        member = path.relative_to(stage).as_posix()
+        if path.is_symlink():
+            entry = ZipInfo(member)
+            entry.create_system = 3
+            entry.external_attr = path.lstat().st_mode << 16
+            archive.writestr(entry, os.fsencode(os.readlink(path)))
+        else:
+            archive.write(path, member)
+PY
+    unzip -tq "$stage/noema.zip"
+    mv -f -- "$stage/noema.zip" "$output/noema.zip"
+)
+package_macos
 cp watch-feed.js build/web/
 grep -Fq '<script src="./watch-feed.js"></script>' build/web/index.html
 grep -q 'GODOT_THREADS_ENABLED = false' build/web/index.html
-unzip -tq build/macos/noema.zip
 for artifact in build/web/index.{wasm,pck,html,js} build/linux/noema.x86_64 build/windows/noema.{exe,pck} build/macos/noema.zip; do
     test -s "$artifact"
     wc -c "$artifact"
