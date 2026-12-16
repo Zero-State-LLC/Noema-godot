@@ -9,6 +9,7 @@ const AMBER := Color("ffb875")
 const COMPACT_WIDTH := 760.0
 const DESKTOP_STAGE_LEFT := 365.0
 const COMPACT_CONTROLS_STRIP := 64.0
+const REPEAT_FRAME_LIMIT := 64 * 1024
 var local_feed := preload("res://local_feed.gd").new()
 var view := View.new()
 var district := District.new()
@@ -31,6 +32,7 @@ var browser_feed: JavaScriptObject
 var browser_callback: JavaScriptObject
 var browser_test_mode := false
 var delay := 5.0
+var last_feed_body := ""
 var focus := ""
 var yaw := 0.42
 var bearing := 0.42
@@ -231,11 +233,13 @@ func _received(result: int, code: int, _headers: PackedStringArray, body: Packed
 	_consume(body.get_string_from_utf8())
 
 func _consume(body: String) -> void:
-	if _apply(JSON.parse_string(body)):
-		delay = 5.0
-		timer.start(delay)
-	else:
-		_retry(view.error)
+	if last_feed_body.is_empty() or body != last_feed_body:
+		if not _apply(JSON.parse_string(body)):
+			_retry(view.error)
+			return
+		last_feed_body = body if body.length() <= REPEAT_FRAME_LIMIT else ""
+	delay = 5.0
+	timer.start(delay)
 
 func _retry(reason := "Feed disconnected") -> void:
 	_unavailable(reason)
@@ -243,6 +247,7 @@ func _retry(reason := "Feed disconnected") -> void:
 	delay = minf(60.0,delay*2)
 
 func _unavailable(reason: String) -> void:
+	last_feed_body = ""
 	status.text = "OFFLINE   /   " + reason
 	details.text = ""
 	picker.clear()
