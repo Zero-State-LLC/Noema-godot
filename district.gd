@@ -1,6 +1,7 @@
 extends Node3D
 
 # The graph defines connectivity. Deck coordinates are presentation only.
+const View = preload("res://projection.gd")
 const DARK := Color("152737")
 const STEEL := Color("355067")
 const JADE := Color("65ebcd")
@@ -291,9 +292,8 @@ func _deck(point: Vector3, room: Dictionary) -> void:
 	add_child(title)
 	caption_nodes[room.room_id] = title
 
-# Open hydraulic press. The check and beacon signal visible completions,
-# never a specific item on the platen or a claim the machine is running.
-func _workshop(base: Vector3, light: Color, unclaimed: bool, finished: bool) -> void:
+# Open hydraulic press.
+func _workshop(base: Vector3, light: Color, unclaimed: bool) -> void:
 	_part(base+Vector3.UP*0.44,Vector3(1.27,0.4,1.09),DARK)
 	for i in 6:
 		_part(base+Vector3(-0.45+i*0.18,0.44,0.55),Vector3(0.09,0.22,0.04),STEEL)
@@ -316,10 +316,13 @@ func _workshop(base: Vector3, light: Color, unclaimed: bool, finished: bool) -> 
 			_part(base+Vector3(0,y,0.59),Vector3(1.28,0.085,0.075),GOLD,true)
 	var panel := base+Vector3(0,1.94,0.6)
 	_part(panel,Vector3(0.58,0.46,0.08),DARK)
-	if finished:
-		_part(panel+Vector3(-0.115,-0.029,0.05),Vector3(0.2,0.079,0.035),JADE,true,false,0,0,-0.79)
-		_part(panel+Vector3(0.074,0.024,0.05),Vector3(0.34,0.079,0.035),JADE,true,false,0,0,0.79)
-		_part(base+Vector3.UP*2.29,Vector3(0.48,0.14,0.48),JADE,true,true)
+
+# The check and beacon signal a public completion report, including in legacy captures.
+func _fabrication_mark(base: Vector3) -> void:
+	var panel := base+Vector3(0,1.94,0.6)
+	_part(panel+Vector3(-0.115,-0.029,0.05),Vector3(0.2,0.079,0.035),JADE,true,false,0,0,-0.79)
+	_part(panel+Vector3(0.074,0.024,0.05),Vector3(0.34,0.079,0.035),JADE,true,false,0,0,0.79)
+	_part(base+Vector3.UP*2.29,Vector3(0.48,0.14,0.48),JADE,true,true)
 
 func _facility(base: Vector3, entity: Dictionary) -> void:
 	var band: String = entity.get("condition_band","")
@@ -373,8 +376,10 @@ func _facility(base: Vector3, entity: Dictionary) -> void:
 			_part(base+Vector3.UP*1.79,Vector3(1.42,0.24,0.36),STEEL)
 			_part(base+Vector3(0,1.79,0.19),Vector3(1.2,0.06,0.04),ICE,true)
 		"INFRASTRUCTURE":
-			if entity.label == "workshop":
-				_workshop(base,light,entity.get("unclaimed",false),entity.has("fabrication"))
+			if entity.has("fabrication"):
+				_fabrication_mark(base)
+			if View.is_workshop(entity):
+				_workshop(base,light,entity.get("unclaimed",false))
 				return
 			# Corrugated bay, recessed shutter, clerestory and roof cooling unit.
 			_part(base+Vector3.UP*0.85,Vector3(1.27,1.28,1.12),STEEL)
@@ -420,7 +425,8 @@ func _geometry(view: RefCounted) -> Array:
 		var objects := []
 		for entity in room.entities:
 			objects.append([entity.label,entity.entity_type,entity.get("condition_band",""),
-				entity.get("in_progress",false),entity.get("unclaimed",false),entity.has("fabrication")])
+				entity.get("in_progress",false),entity.get("unclaimed",false),
+				View.is_workshop(entity),entity.has("fabrication")])
 		rooms.append([room.room_id,room.name,room.get("active",false),exits,objects])
 	var residents := []
 	for agent in view.agents:

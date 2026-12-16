@@ -29,7 +29,7 @@ func _optional_text(row: Dictionary, fields: Array) -> bool:
 			return false
 	return true
 
-# Public head metadata and presence can change without a new ledger event.
+# Public head metadata, facility presentation and presence can change without a new ledger event.
 # Compare the projected structure as multisets to ignore harmless array ordering.
 func _structure(map: Dictionary) -> Dictionary:
 	var graph := {}
@@ -96,12 +96,19 @@ func _industry(entity: Dictionary, current_cycle: int) -> bool:
 		return false
 	return _counter(report.get("delivered_milli")) and report.delivered_milli >= 1 and report.delivered_milli <= 2000
 
+static func is_workshop(entity: Dictionary) -> bool:
+	var kind: Variant = entity.get("facility_kind")
+	return entity.get("entity_type") == "INFRASTRUCTURE" and kind is String and kind == "workshop"
+
 # Public completions are a bounded event-window aggregate, never cumulative.
 func _fabrication(entity: Dictionary, current_cycle: int, head: int) -> bool:
 	var report: Variant = entity.fabrication
 	if entity.get("scar",false) or entity.get("unclaimed",false):
 		return false
-	if entity.label != "workshop" or entity.entity_type != "INFRASTRUCTURE" or entity.get("in_progress",false) or entity.has("industry"):
+	if entity.entity_type != "INFRASTRUCTURE" or entity.get("in_progress",false) or entity.has("industry"):
+		return false
+	# Keep reports in legacy captures readable. Their label is never a mesh selector.
+	if not is_workshop(entity) and entity.label != "workshop":
 		return false
 	if not report is Dictionary or report.size() != 3 or not _counter(report.get("cycle")) or report.cycle != current_cycle:
 		return false
