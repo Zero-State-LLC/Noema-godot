@@ -6,12 +6,18 @@ const District = preload("res://district.gd")
 const TEAL := Color("76f8d4")
 const PAPER := Color("dfedf5")
 const AMBER := Color("ffb875")
+const COMPACT_WIDTH := 760.0
+const DESKTOP_STAGE_LEFT := 365.0
+const COMPACT_CONTROLS_STRIP := 64.0
 var local_feed := preload("res://local_feed.gd").new()
 var view := View.new()
 var district := District.new()
 var sounds := preload("res://workshop_audio.gd").new()
 var camera := Camera3D.new()
 var overlay := CanvasLayer.new()
+var panel := PanelContainer.new()
+var compact_button := Button.new()
+var compact_controls_open := false
 var status := Label.new()
 var details := Label.new()
 var scroll := ScrollContainer.new()
@@ -301,7 +307,6 @@ func _report_browser_state() -> void:
 
 func _ui() -> void:
 	add_child(overlay)
-	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("0d1d2df5")
 	style.border_color = TEAL
@@ -309,14 +314,14 @@ func _ui() -> void:
 	style.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel",style)
 	overlay.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	panel.offset_left = 20
-	panel.offset_top = 20
-	panel.offset_right = 345
-	panel.offset_bottom = -20
+	var panel_scroll := ScrollContainer.new()
+	panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(panel_scroll)
 	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",14)
-	panel.add_child(column)
+	panel_scroll.add_child(column)
 	var brand := Label.new()
 	brand.text = "NOEMA    /    WATCH"
 	brand.add_theme_font_size_override("font_size",22)
@@ -337,6 +342,7 @@ func _ui() -> void:
 	scroll.accessibility_name = "Observation details"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 72
 	column.add_child(scroll)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -368,6 +374,49 @@ func _ui() -> void:
 	hint.modulate = Color("96b4c4")
 	hint.add_theme_font_size_override("font_size",14)
 	column.add_child(hint)
+	overlay.add_child(compact_button)
+	compact_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	compact_button.offset_left = -160
+	compact_button.offset_right = -12
+	compact_button.offset_top = -56
+	compact_button.offset_bottom = -12
+	compact_button.pressed.connect(_toggle_compact_controls)
+	get_viewport().size_changed.connect(_layout_panel)
+	_layout_panel()
+
+func _toggle_compact_controls() -> void:
+	compact_controls_open = not compact_controls_open
+	_layout_panel()
+
+func _compact_sheet_height(size: Vector2) -> float:
+	return minf(440.0, size.y * 0.5)
+
+func _layout_panel() -> void:
+	var size := get_viewport().get_visible_rect().size
+	var compact := size.x < COMPACT_WIDTH
+	compact_button.visible = compact
+	compact_button.text = "Hide controls" if compact_controls_open else "Show controls"
+	if compact:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		panel.offset_left = 12
+		panel.offset_right = -12
+		panel.offset_top = -COMPACT_CONTROLS_STRIP - _compact_sheet_height(size)
+		panel.offset_bottom = -COMPACT_CONTROLS_STRIP
+		panel.visible = compact_controls_open
+	else:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+		panel.offset_left = 20
+		panel.offset_top = 20
+		panel.offset_right = 345
+		panel.offset_bottom = -20
+		panel.visible = true
+	_orbit(1.0)
+
+func _stage_rect(size: Vector2) -> Rect2:
+	if size.x >= COMPACT_WIDTH:
+		return Rect2(DESKTOP_STAGE_LEFT, 0, maxf(1.0, size.x - DESKTOP_STAGE_LEFT), size.y)
+	var reserved := COMPACT_CONTROLS_STRIP + (_compact_sheet_height(size) if compact_controls_open else 0.0)
+	return Rect2(0, 0, size.x, maxf(1.0, size.y - reserved))
 
 func _jump(kind: String) -> void:
 	if kind == "fabrication":
@@ -531,10 +580,13 @@ func _orbit(weight: float) -> void:
 	bearing = lerp_angle(bearing,yaw,weight)
 	aim = aim.lerp(target,weight)
 	var direction := Vector3(sin(bearing),0.95,cos(bearing)).normalized()
-	var right := Vector3(cos(bearing),0,-sin(bearing))
+	var basis := Basis.looking_at(-direction)
 	var size := get_viewport().get_visible_rect().size
-	var span := scale_target * maxf(1.0,size.y/maxf(1.0,size.x-365.0))
+	var stage := _stage_rect(size)
+	var span := scale_target * size.y / maxf(1.0, minf(stage.size.x, stage.size.y))
 	camera.size = lerpf(camera.size,span,weight)
-	var offset := right * (182.5 * camera.size/maxf(1.0,size.y))
-	camera.transform = Transform3D(Basis.looking_at(-direction),aim-offset+direction*1100)
+	var shift := stage.get_center() - size * 0.5
+	var world_per_pixel := camera.size / maxf(1.0,size.y)
+	var offset := (basis.x * shift.x - basis.y * shift.y) * world_per_pixel
+	camera.transform = Transform3D(basis,aim-offset+direction*1100)
 	sounds.listen_at(aim,camera.transform.basis)

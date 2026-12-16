@@ -68,6 +68,8 @@ Run the targeted checks against the isolated workshop recording with `godot --he
 
 The graph uses client-local, session-stable deck locations. Lines show public connections, with direction in the inspector. They can cross and convey no traversal cost or geographic scale. The public entity contract has no persistent object ID. Placement is deterministic by label and type within the six visible slots, with priority for work sites on larger decks. Twelve agents per deck are drawn, with identity color derived from the optional public resident ID or a nonunique label fallback. The inspector lists all accepted rows. Models are procedural primitives with no third-party artwork.
 
+On compact windows, **Show controls** opens a scrollable inspector below the scene. Closing it restores the available camera area. On wider windows the inspector stays at the left. The camera centers and fits the scene in the portion of the window outside the controls. The layout tests exercise portrait, short landscape, and a resized root viewport.
+
 ## Trust and qualification
 
 The adapter validates the public contract, bounded collections, complete graph references, world continuity and sequence before replacing the view. A newer sequence cannot regress the cycle. At the same sequence, presence and freshness may change while cycle, room descriptions, exits, and facilities must agree independent of row ordering. Optional fields used by the viewer must have the expected types. Frames can skip sequences. A failed update hides the scene and clears the inspector until a valid frame at the current head or later arrives. A different world requires a fresh session. Private data filtering remains the Worker's responsibility.
