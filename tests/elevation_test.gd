@@ -35,7 +35,47 @@ func _exercise(watch: Watch, base: String, upper: String) -> void:
 	watch._unhandled_input(click)
 	check(watch.focus == upper, "select raised deck from overview")
 
+func _one_way_elevation() -> void:
+	var watch := Watch.new()
+	root.add_child(watch)
+	var upper := {"room_id":"a-upper", "name":"Upper", "exits":[], "entities":[]}
+	var middle := {"room_id":"b-middle", "name":"Middle", "exits":[{"to_room_id":"a-upper", "direction":"up"}], "entities":[]}
+	var lower := {"room_id":"c-lower", "name":"Lower", "exits":[{"to_room_id":"b-middle", "direction":"up"},
+		{"to_room_id":"a-upper", "direction":"east"}], "entities":[]}
+	var other := {"room_id":"d-other", "name":"Other", "exits":[], "entities":[]}
+	var snap := {"watch_live":"watch-live/1.0", "projection":"public", "world_id":"levels", "cycle":1,
+		"sequence":1, "rooms":[lower, other, middle, upper], "agents":[], "recent_events":[]}
+	check(watch._apply(snap), "one-way elevation frame applies")
+	var decks: Dictionary = watch.district.places.duplicate()
+	check(decks["a-upper"].y - decks["b-middle"].y == 4.5, "an up exit raises a destination visited first")
+	check(decks["b-middle"].y - decks["c-lower"].y == 4.5, "one-way rises compose across several links")
+	check(decks["d-other"].y == 0.0, "disconnected rooms start at their own baseline")
+	watch._select("a-upper")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_PAGEDOWN
+	watch._unhandled_input(key)
+	check(watch.focus == "a-upper", "a rendered incline does not add a reverse exit")
+	snap.sequence += 1
+	snap.rooms.reverse()
+	lower.exits.reverse()
+	check(watch._apply(snap) and watch.district.places == decks, "conflicting same-level link does not depend on input order")
+	snap.sequence += 1
+	upper.exits.append({"to_room_id":"b-middle", "direction":"down"})
+	check(watch._apply(snap) and watch.district.places["a-upper"].y - watch.district.places["b-middle"].y == 4.5,
+		"reciprocal down exit preserves the same rise")
+	snap.sequence += 1
+	middle.exits.clear()
+	check(watch._apply(snap) and watch.district.places["a-upper"].y - watch.district.places["b-middle"].y == 4.5,
+		"a one-way down exit still places the arrival deck below the departure deck")
+	snap.sequence += 1
+	middle.exits.append({"to_room_id":"a-upper", "direction":"down"})
+	check(watch._apply(snap) and watch.district.places["a-upper"].y - watch.district.places["b-middle"].y == 4.5,
+		"contradictory vertical cycle retains the first constraint in sorted order")
+	watch.queue_free()
+
 func _run() -> void:
+	_one_way_elevation()
 	var watch := Watch.new()
 	root.add_child(watch)
 	var site := {"room_id":"port","name":"Port","exits":[{"direction":"east","to_room_id":"ridge"}],

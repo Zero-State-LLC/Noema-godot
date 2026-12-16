@@ -135,14 +135,14 @@ func _run() -> void:
 		"0":{"room_id":"0", "exits":[
 			{"direction":"east", "to_room_id":"A"},
 			{"direction":"east", "to_room_id":"a"}]},
-		"A":{"room_id":"A", "exits":[]}, "a":{"room_id":"a", "exits":[]}}, ["0", "A", "a"], {})
+		"A":{"room_id":"A", "exits":[]}, "a":{"room_id":"a", "exits":[]}}, ["0", "A", "a"])
 	check(grid.A == Vector2(2, 0) and grid.a == Vector2(2.5, 0.5),
 		"exit destinations use codepoint tie-break ordering")
 	grid = watch.district._layout_grid({
 		"0":{"room_id":"0", "exits":[
 			{"direction":"east", "to_room_id":"A"},
 			{"direction":"East", "to_room_id":"a"}]},
-		"A":{"room_id":"A", "exits":[]}, "a":{"room_id":"a", "exits":[]}}, ["0", "A", "a"], {})
+		"A":{"room_id":"A", "exits":[]}, "a":{"room_id":"a", "exits":[]}}, ["0", "A", "a"])
 	check(grid.A == Vector2(2.5, 0.5) and grid.a == Vector2(2, 0),
 		"exit directions use codepoint ordering")
 	print("Scene failures = ", failures)

@@ -36,8 +36,8 @@ func _place(rooms: Dictionary) -> void:
 		center = Vector3.ZERO
 		span = 12.0
 		return
-	var levels := {}
-	var grid := _layout_grid(rooms, keys, levels)
+	var levels := _layout_levels(rooms, keys)
+	var grid := _layout_grid(rooms, keys)
 	var columns: Array[Vector2] = []
 	var total := Vector2.ZERO
 	for id in keys:
@@ -47,14 +47,22 @@ func _place(rooms: Dictionary) -> void:
 	var average := total / columns.size()
 	for i in keys.size():
 		var column := columns[i] - average
-		places[keys[i]] = Vector3(column.x, levels.get(keys[i], 0.0), column.y)
+		places[keys[i]] = Vector3(column.x, levels[keys[i]] * LEVEL_HEIGHT, column.y)
 	var bounds := AABB(places.values()[0], Vector3.ZERO)
 	for point in places.values():
 		bounds = bounds.expand(point)
 	center = bounds.get_center()
 	span = bounds.size.length() + 13.0
 
-func _layout_grid(rooms: Dictionary, keys: Array, levels: Dictionary) -> Dictionary:
+func _sorted_exits(room: Dictionary) -> Array:
+	var exits: Array = room.exits.duplicate()
+	exits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da := str(a.get("direction", ""))
+		var db := str(b.get("direction", ""))
+		return da < db if da != db else str(a.to_room_id) < str(b.to_room_id))
+	return exits
+
+func _layout_grid(rooms: Dictionary, keys: Array) -> Dictionary:
 	var taken := {}
 	var first: String = keys[0]
 	var grid := {first: Vector2.ZERO}
@@ -63,11 +71,7 @@ func _layout_grid(rooms: Dictionary, keys: Array, levels: Dictionary) -> Diction
 	var seen := {first: true}
 	while not queue.is_empty():
 		var id: String = queue.pop_front()
-		var exits: Array = rooms[id].exits.duplicate()
-		exits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			var da := str(a.get("direction", ""))
-			var db := str(b.get("direction", ""))
-			return da < db if da != db else str(a.get("to_room_id", "")) < str(b.get("to_room_id", "")))
+		var exits := _sorted_exits(rooms[id])
 		var here: Vector2 = grid[id]
 		@warning_ignore("integer_division")
 		var utf16_length := id.to_utf16_buffer().size() / 2
@@ -77,8 +81,6 @@ func _layout_grid(rooms: Dictionary, keys: Array, levels: Dictionary) -> Diction
 				continue
 			var direction := str(exits[i].get("direction", "")).to_lower().strip_edges()
 			var shift: Vector2 = DIRS.get(direction, _fallback_direction(i + utf16_length))
-			var rise := LEVEL_HEIGHT if direction == "up" else (-LEVEL_HEIGHT if direction == "down" else 0.0)
-			levels[to] = levels.get(id, 0.0) + rise
 			var parked := _nudge(here + shift * 2.0, taken)
 			grid[to] = parked
 			taken[_occupy_key(parked)] = true
@@ -93,6 +95,46 @@ func _layout_grid(rooms: Dictionary, keys: Array, levels: Dictionary) -> Diction
 		taken[_occupy_key(parked)] = true
 		extra += 1
 	return grid
+
+func _layout_levels(rooms: Dictionary, keys: Array) -> Dictionary:
+	var levels := {}
+	var group := {}
+	var members := {}
+	var vertical := []
+	var horizontal := []
+	for id in keys:
+		levels[id] = 0
+		group[id] = id
+		members[id] = [id]
+		for link in _sorted_exits(rooms[id]):
+			var direction := str(link.get("direction", "")).to_lower().strip_edges()
+			var rise := 1 if direction == "up" else (-1 if direction == "down" else 0)
+			var edge := [id, link.to_room_id, rise]
+			if rise == 0:
+				horizontal.append(edge)
+			else:
+				vertical.append(edge)
+	# Each link constrains both endpoint heights, even if travel is one way.
+	# Prefer explicit rises over inferred level links. Inconsistent cycles keep
+	# the constraints already chosen in sorted room and exit order.
+	for edge in vertical + horizontal:
+		var from: String = group[edge[0]]
+		var to: String = group[edge[1]]
+		if from == to:
+			continue
+		var offset: int = levels[edge[0]] + edge[2] - levels[edge[1]]
+		for id in members[to]:
+			levels[id] += offset
+			group[id] = from
+		members[from].append_array(members[to])
+		members.erase(to)
+	var origins := {}
+	for id in keys:
+		var component: String = group[id]
+		if not origins.has(component):
+			origins[component] = levels[id]
+		levels[id] -= origins[component]
+	return levels
 
 func _reserve_deck(preferred: Vector2, columns: Array[Vector2]) -> Vector2:
 	# Scan outward from the chart position until the full deck footprint fits.
