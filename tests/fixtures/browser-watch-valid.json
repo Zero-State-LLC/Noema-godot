@@ -1,0 +1,54 @@
+{
+  "watch_live": "watch-live/1.0",
+  "projection": "public",
+  "world_id": "browser-smoke",
+  "cycle": 3,
+  "sequence": 1,
+  "freshness": "live",
+  "rooms": [
+    {
+      "room_id": "north-landing",
+      "name": "North Landing",
+      "description": "A public transit concourse beneath the signal tower.",
+      "active": true,
+      "entities": [
+        {"label": "Signal tower", "entity_type": "INFRASTRUCTURE", "in_progress": false, "condition_band": "ok"},
+        {"label": "Repair bench", "entity_type": "WORKSHOP", "in_progress": false}
+      ],
+      "exits": [{"to_room_id": "market-hall", "direction": "east"}, {"to_room_id": "upper-walk", "direction": "up"}],
+      "room_activity": []
+    },
+    {
+      "room_id": "market-hall",
+      "name": "Market Hall",
+      "description": "A small exchange links the residential blocks to the frontier road.",
+      "active": true,
+      "entities": [
+        {"label": "Exchange kiosk", "entity_type": "MARKET", "in_progress": false, "unclaimed": false},
+        {"label": "Wayfinding board", "entity_type": "PUBLIC_INFRASTRUCTURE", "in_progress": false}
+      ],
+      "exits": [{"to_room_id": "north-landing", "direction": "west"}, {"to_room_id": "frontier-gate", "direction": "south"}],
+      "room_activity": []
+    },
+    {
+      "room_id": "upper-walk",
+      "name": "Upper Walk",
+      "description": "An elevated passage overlooks the transit concourse.",
+      "active": true,
+      "entities": [{"label": "Observation rail", "entity_type": "CIVIC_INFRASTRUCTURE", "in_progress": false}],
+      "exits": [{"to_room_id": "north-landing", "direction": "down"}],
+      "room_activity": []
+    },
+    {
+      "room_id": "frontier-gate",
+      "name": "Frontier Gate",
+      "description": "The road leaves the settled district for the open plain.",
+      "active": true,
+      "entities": [{"label": "Road marker", "entity_type": "TRANSPORT_INFRASTRUCTURE", "in_progress": false}],
+      "exits": [{"to_room_id": "market-hall", "direction": "north"}],
+      "room_activity": []
+    }
+  ],
+  "agents": [{"resident_id": "resident.wayfinder", "label": "Wayfinder", "room_id": "market-hall"}],
+  "recent_events": []
+}

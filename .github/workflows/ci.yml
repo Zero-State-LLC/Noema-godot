@@ -1,0 +1,87 @@
+name: Godot WATCH CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-watch-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.8"
+      NOEMA_GODOT_VERSION: "4.8.stable"
+      GODOT_ENGINE_SHA256: "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893"
+      GODOT_TEMPLATES_SHA256: "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Install Godot 4.8 and matching export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine_zip="$RUNNER_TEMP/godot-linux.zip"
+          templates_zip="$RUNNER_TEMP/godot-templates.tpz"
+          engine_dir="$RUNNER_TEMP/godot-engine"
+          templates_dir="$RUNNER_TEMP/godot-export-templates"
+
+          curl --fail --location --retry 3 \
+            "https://downloads.godotengine.org/?flavor=stable&platform=linux.64&slug=linux.x86_64.zip&version=${GODOT_VERSION}" \
+            --output "$engine_zip"
+          printf '%s  %s\n' "$GODOT_ENGINE_SHA256" "$engine_zip" | sha256sum --check --strict -
+          unzip -tq "$engine_zip"
+          mkdir -p "$engine_dir"
+          unzip -q "$engine_zip" -d "$engine_dir"
+          engine="$(find "$engine_dir" -maxdepth 1 -type f -name 'Godot_v*-stable_linux.x86_64' -print -quit)"
+          test -n "$engine"
+          chmod +x "$engine"
+          echo "GODOT=$engine" >> "$GITHUB_ENV"
+
+          curl --fail --location --retry 3 \
+            "https://downloads.godotengine.org/?flavor=stable&platform=templates&slug=export_templates.tpz&version=${GODOT_VERSION}" \
+            --output "$templates_zip"
+          printf '%s  %s\n' "$GODOT_TEMPLATES_SHA256" "$templates_zip" | sha256sum --check --strict -
+          unzip -tq "$templates_zip"
+          mkdir -p "$templates_dir"
+          unzip -q "$templates_zip" -d "$templates_dir"
+          test -d "$templates_dir/templates"
+          destination="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$destination"
+          cp -a "$templates_dir/templates/." "$destination/"
+
+          "$engine" --version
+
+      - name: Run unit, replay and export checks
+        run: ./check.sh
+
+      - name: Install pinned Playwright and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run exported WATCH in Chromium against a public fixture
+        run: node tests/browser-smoke.mjs build/web
+
+      - name: Save browser screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: godot-watch-browser-smoke
+          path: test-results/*.png
+          if-no-files-found: warn
