@@ -25,7 +25,7 @@ run() {
 }
 node tests/watch-feed.test.mjs
 run import --import
-for test in projection browser_fixture scene compact_watch resident_batches replay inspect elevation institution industry fabrication workshop_audio repeat_feed; do
+for test in projection browser_fixture scene compact_watch resident_batches replay inspect elevation institution industry fabrication workshop_audio repeat_feed facility_kind; do
     run "$test" --script "tests/${test}_test.gd"
     grep 'failures = 0' "build/$test.log"
 done
