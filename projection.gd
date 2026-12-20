@@ -116,6 +116,33 @@ func _fabrication(entity: Dictionary, current_cycle: int, head: int) -> bool:
 		return false
 	return _counter(report.get("completed")) and report.completed >= 1 and report.completed <= mini(40, int(report.sequence))
 
+# A pulse can borrow a world sequence. Its ID must not suppress the deed.
+# Keep equal-sequence rows stable and unnumbered legacy lines in input order.
+func _recent(rows: Array) -> Array:
+	var seen := {}
+	var by_sequence := {}
+	for row in rows:
+		var seq := int(row.get("sequence", -1))
+		var identity := ""
+		if row.has("synthetic_id"):
+			identity = "pulse:" + row.synthetic_id
+		elif seq >= 0 and row.get("event_source") != "pulse":
+			identity = "event:" + str(seq)
+		if identity != "":
+			if seen.has(identity):
+				continue
+			seen[identity] = true
+		if not by_sequence.has(seq):
+			by_sequence[seq] = []
+		by_sequence[seq].append(row)
+	var keys := by_sequence.keys()
+	keys.sort()
+	keys.reverse()
+	var ordered := []
+	for seq in keys:
+		ordered.append_array(by_sequence[seq])
+	return ordered.duplicate(true)
+
 func accept(data: Variant) -> bool:
 	error = "Incompatible or unavailable public feed"
 	if not data is Dictionary or data.get("watch_live") != "watch-live/1.0" or data.get("projection") != "public":
@@ -200,6 +227,10 @@ func accept(data: Variant) -> bool:
 	for event in data.recent_events:
 		if not event is Dictionary or not _text(event.get("line")):
 			return false
+		if event.has("sequence") and (not _counter(event.sequence) or event.sequence > data.sequence):
+			return false
+		if event.has("synthetic_id") and not _text(event.synthetic_id):
+			return false
 	var institutions := {}
 	if not _organizations(data.get("organizations",[]),institutions):
 		error = "Invalid public institutions"
@@ -210,7 +241,7 @@ func accept(data: Variant) -> bool:
 	organizations = institutions
 	rooms = next.duplicate(true)
 	agents = data.agents.duplicate(true)
-	events = data.recent_events.duplicate(true)
+	events = _recent(data.recent_events)
 	sequence = int(data.sequence)
 	cycle = int(data.cycle)
 	world = data.world_id

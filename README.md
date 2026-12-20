@@ -70,6 +70,12 @@ The graph uses client-local, session-stable deck locations. Lines show public co
 
 On compact windows, **Show controls** opens a scrollable inspector below the scene. Closing it restores the available camera area. On wider windows the inspector stays at the left. The camera centers and fits the scene in the portion of the window outside the controls. The layout tests exercise portrait, short landscape, and a resized root viewport.
 
+## Recent public events
+
+The overview shows recent events newest first. One world sequence contributes at most one ordinary row. Ambient pulses use their separate synthetic IDs, so a pulse cannot hide a deed at the same sequence. Ties retain their incoming order. Older recordings with unnumbered lines keep those lines together after the numbered events. A malformed or future event sequence rejects the frame before the accepted state changes.
+
+Run `godot --headless --path . --script tests/projection_test.gd` to exercise the reader. This candidate consumes the existing public frame and introduces no new projection field.
+
 ## Trust and qualification
 
 The adapter validates the public contract, bounded collections, complete graph references, world continuity and sequence before replacing the view. A newer sequence cannot regress the cycle. At the same sequence, presence and freshness may change while cycle, room descriptions, exits, and facilities must agree independent of row ordering. Optional fields used by the viewer must have the expected types. Frames can skip sequences. A failed update hides the scene and clears the inspector until a valid frame at the current head or later arrives. A different world requires a fresh session. Private data filtering remains the Worker's responsibility.

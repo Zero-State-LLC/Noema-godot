@@ -15,6 +15,21 @@ func _init() -> void:
 		"rooms":[site], "agents":[{"room_id":"port","resident_id":"resident.rivet","label":"Rivet"}], "recent_events":[]}
 	check(p.accept(snap), "valid snapshot")
 	check(p.building_count == 1, "progress")
+	var ordered := snap.duplicate(true)
+	var deed := {"line":"Moved", "sequence":4, "room_id":"port", "occurred_at":8000}
+	var pulse := {"line":"Ambient", "event_source":"pulse", "synthetic_id":"pulse.4", "sequence":4}
+	ordered.recent_events = [{"line":"Earlier","sequence":2}, deed, pulse, deed.duplicate(), pulse.duplicate(),
+		{"line":"Legacy"}, {"line":"Earlier","sequence":3}, {"line":"Legacy again"}]
+	check(p.accept(ordered), "accept out-of-order public rows")
+	check(p.events.map(func(row): return row.line) == ["Moved","Ambient","Earlier","Earlier","Legacy","Legacy again"],
+		"newest first, stable ties, separate pulse IDs and legacy order")
+	check(p.events[0] == deed and ordered.recent_events[0].sequence == 2, "preserve timestamp, place and input")
+	deed.line = "modified"
+	check(p.events[0].line == "Moved", "accepted rows own their snapshot")
+	for invalid in [5, -1, 1.5, "1"]:
+		var bad_event := snap.duplicate(true)
+		bad_event.recent_events = [{"line":"Bad","sequence":invalid}]
+		check(not p.accept(bad_event) and p.events[0].line == "Moved", "invalid event head is atomic")
 	var presence := snap.duplicate(true)
 	presence.agents.clear()
 	presence.rooms[0].active = false
