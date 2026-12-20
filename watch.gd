@@ -44,6 +44,8 @@ var recorded := false
 var timeline: Replay
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		reduced = bool(JavaScriptBridge.eval("window.matchMedia('(prefers-reduced-motion: reduce)').matches", true))
 	add_child(district)
 	add_child(request)
 	add_child(timer)
@@ -299,7 +301,14 @@ func _report_browser_state() -> void:
 	for anchor in district.anchors:
 		if anchor is Array and anchor.size() >= 2 and anchor[1] == "resident":
 			resident_anchor_count += 1
+	var recent_sequences := []
+	if district.visible:
+		for row in view.events.slice(0,12):
+			if row.has("sequence"):
+				recent_sequences.append(int(row.sequence))
 	var state := {
+		"recent_sequences": recent_sequences,
+		"reduced_motion": reduced,
 		"visible": district.visible,
 		"sequence": view.sequence,
 		"room_ids": room_ids,
@@ -357,13 +366,18 @@ func _ui() -> void:
 	column.add_child(bar)
 	for title in ["−","+","Home","↶","↷"]:
 		var button := Button.new()
-		button.text = title
+		var labels := {"↶":"Left", "↷":"Right"}
+		var actions := {"↶":"Rotate left", "↷":"Rotate right", "+":"Zoom in", "−":"Zoom out", "Home":"Reset view"}
+		button.text = labels.get(title, title)
+		button.accessibility_name = actions[title]
+		button.tooltip_text = actions[title]
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 44
 		button.pressed.connect(_control.bind(title))
 		bar.add_child(button)
 	var motion := CheckButton.new()
 	motion.text = "Reduce motion"
+	motion.button_pressed = reduced
 	motion.toggled.connect(func(enabled: bool): reduced = enabled)
 	var options := HBoxContainer.new()
 	column.add_child(options)
@@ -467,7 +481,10 @@ func _inspect() -> void:
 	inspector.populate(jump,view,focus)
 	var institution: bool = inspector.selected.get("kind","") == "institution"
 	var anchor: Variant = district.highlight({} if institution else inspector.selected)
-	var text := "%d sites    ·    %d agents\n%d works in progress\n\n" % [view.rooms.size(),view.agents.size(),view.building_count]
+	var text := "%d %s    ·    %d %s\n%d %s in progress\n\n" % [
+		view.rooms.size(), "site" if view.rooms.size() == 1 else "sites",
+		view.agents.size(), "agent" if view.agents.size() == 1 else "agents",
+		view.building_count, "work" if view.building_count == 1 else "works"]
 	if institution:
 		target = district.center
 		scale_target = district.span

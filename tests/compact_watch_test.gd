@@ -17,6 +17,12 @@ func _run() -> void:
 	await process_frame
 	check(watch.panel.visible and not watch.compact_button.visible, "desktop keeps the side inspector")
 	check_stage(watch, Vector2(1440,900), false, "desktop")
+	var rotations := []
+	for button in watch.panel.find_children("*", "Button", true, false):
+		if button.text in ["Left", "Right"]:
+			rotations.append(button.accessibility_name)
+	check(rotations == ["Rotate left", "Rotate right"], "rotation buttons have readable direction labels")
+	check("1 agent\n" in watch.details.text, "one visible agent uses singular text")
 
 	viewport.size = Vector2i(390,844)
 	await process_frame
