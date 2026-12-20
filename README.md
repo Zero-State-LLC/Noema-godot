@@ -68,7 +68,13 @@ Run the targeted checks against the isolated workshop recording with `godot --he
 
 The graph uses client-local, session-stable deck locations. Lines show public connections, with direction in the inspector. They can cross and convey no traversal cost or geographic scale. The public entity contract has no persistent object ID. Placement is deterministic by label and type within the six visible slots, with priority for work sites on larger decks. Twelve agents per deck are drawn, with identity color derived from the optional public resident ID or a nonunique label fallback. The inspector lists all accepted rows. Models are procedural primitives with no third-party artwork.
 
-On compact windows, **Show controls** opens a scrollable inspector below the scene. Closing it restores the available camera area. On wider windows the inspector stays at the left. The camera centers and fits the scene in the portion of the window outside the controls. The layout tests exercise portrait, short landscape, and a resized root viewport.
+In the browser, Reduce motion starts with the browser preference. Use the toggle to change it during a session. The Left and Right buttons rotate the view. On compact windows, **Show controls** opens a scrollable inspector below the scene. Closing it restores the available camera area. On wider windows the inspector stays at the left. The camera centers and fits the scene in the portion of the window outside the controls. The layout tests exercise portrait, short landscape, and a resized root viewport.
+
+## Recent public events
+
+The overview shows recent events newest first. One world sequence contributes at most one ordinary row. Ambient pulses use their separate synthetic IDs, so a pulse cannot hide a deed at the same sequence. Ties retain their incoming order. Older recordings with unnumbered lines keep those lines together after the numbered events. A malformed or future event sequence rejects the frame before the accepted state changes.
+
+Run `godot --headless --path . --script tests/projection_test.gd` to exercise the reader. This candidate consumes the existing public frame and introduces no new projection field.
 
 ## Trust and qualification
 
